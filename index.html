@@ -1809,13 +1809,13 @@ function upsertProd(lista,p){
   const i=lista.findIndex(x=>(k&&normBar(x.barcode)===k)||(!k&&p.code&&x.code===p.code&&!normBar(x.barcode)));
   if(i>=0) lista[i]=p; else lista.push(p);
 }
-async function salvarBase(lista){
+async function salvarBase(lista,manter){
   let txt=JSON.stringify(lista.map(prodArr));
   if(txt.length>200000) txt=await empacotar(txt);
   if(txt.length>LIM_COMPACTADO) return {ok:false,msg:'A base ficou grande demais, mesmo compactada (limite de uns 14 MB compactados).'};
   const meta={nome:PBnome||(PBmeta&&PBmeta.nome)||'Base montada no SisCD',em:Date.now(),por:'admin',n:lista.length};
   const r=await abaCall({a:'prod_set',prods:txt,meta:JSON.stringify(meta)});
-  if(r.ok){ PRODS=lista.map(prodArr); PBmeta=meta; PBnome=''; MODS.forEach(m=>{ const mf=mfDe(m.id); if(mf&&Object.values(mf.settings||{}).some(s=>/csv|json/.test(s.type||''))) fecharFrame(m.id); }); Object.keys(frames).filter(k=>k.startsWith('x:')&&Object.values((mfDe(k)||{}).settings||{}).some(s=>/csv|json/.test(s.type||''))).forEach(fecharFrame); }
+  if(r.ok){ PRODS=lista.map(prodArr); PBmeta=meta; PBnome=''; MODS.forEach(m=>{ if(m.id===manter) return; const mf=mfDe(m.id); if(mf&&Object.values(mf.settings||{}).some(s=>/csv|json/.test(s.type||''))) fecharFrame(m.id); }); Object.keys(frames).filter(k=>k!==manter&&k.startsWith('x:')&&Object.values((mfDe(k)||{}).settings||{}).some(s=>/csv|json/.test(s.type||''))).forEach(fecharFrame); }
   return r;
 }
 async function hostCall(sid,mf,method,args){
@@ -1852,7 +1852,7 @@ async function hostCall(sid,mf,method,args){
       const p=limpaProd(args[0]||{}); if(!p.description) throw new Error('dados');
       if(usuario.admin){
         const lista=(await carregarProdutos()).map(prodObj); upsertProd(lista,p);
-        const r=await salvarBase(lista); if(!r.ok) throw new Error(r.msg); return true;
+        const r=await salvarBase(lista,sid); if(!r.ok) throw new Error(r.msg); return true;
       }
       const r=await abaCall({a:'sug_add',item:p}); if(!r.ok) throw new Error(r.msg); return true;
     }
