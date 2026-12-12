@@ -843,6 +843,20 @@ function criarWrap(sid){
   $('panels').appendChild(w); frames[sid]=w; return w;
 }
 function fecharFrame(sid){ if(frames[sid]){ frames[sid].remove(); delete frames[sid]; } }
+/* atualiza o tema dentro dos sistemas já abertos, sem recarregar nenhum (antes cada clique no fundo derrubava e recriava todos) */
+function atualizaTemaFrames(){
+  Object.keys(frames).forEach(sid=>{
+    try{
+      const f=frames[sid].querySelector('iframe'); if(!f) return;
+      const d=f.contentDocument; if(!d||!d.head) throw new Error('x');
+      const html=estiloDoSistema(sid); let st=d.getElementById('siscd-tema');
+      if(!html){ if(st) st.remove(); return; }
+      const t=document.createElement('div'); t.innerHTML=html;
+      if(!st){ st=d.createElement('style'); st.id='siscd-tema'; d.head.appendChild(st); }
+      const novo=t.firstChild.textContent; if(st.textContent!==novo) st.textContent=novo;
+    }catch(e){ fecharFrame(sid); }
+  });
+}
 function resetFrames(){ Object.keys(frames).forEach(fecharFrame); document.querySelectorAll('#panels .fw').forEach(e=>e.remove()); }
 async function criarFrame(sid){
   const w=criarWrap(sid), f=document.createElement('iframe');
@@ -1566,7 +1580,7 @@ let DRAFT=null, GEN={logo:null,fundo:null}, apMsg={t:'',c:''};
 const setAp = (t,c) => { apMsg={t,c:c||''}; };
 function descartarTema(){
   if(!DRAFT) return;
-  aplicarTema(clone(TEMA_SALVO||TEMA_PADRAO)); DRAFT=null; GEN={logo:null,fundo:null}; resetFrames();
+  aplicarTema(clone(TEMA_SALVO||TEMA_PADRAO)); DRAFT=null; GEN={logo:null,fundo:null}; atualizaTemaFrames();
 }
 function renderAparencia(){
   if(!DRAFT) DRAFT=clone(TEMA_SALVO||TEMA);
@@ -1632,7 +1646,8 @@ function desenharAparencia(){
   const cor=()=>{ DRAFT.pri=$('cPri').value; DRAFT.sec=$('cSec').value; DRAFT.dark=$('cDark').checked; DRAFT.r=+$('cR').value; DRAFT.preset='custom'; mudouTema(); desenharAparencia(); };
   ['cPri','cSec','cDark','cR'].forEach(i=>$(i).addEventListener('change',cor));
 }
-function mudouTema(){ aplicarTema(DRAFT); resetFrames(); }
+let _mt=0;
+function mudouTema(){ aplicarTema(DRAFT); cancelAnimationFrame(_mt); _mt=requestAnimationFrame(atualizaTemaFrames); }
 function escolherTema(k){
   const [a,b,c]=k.split(':');
   if(a==='logo'){
@@ -1677,7 +1692,8 @@ async function carregarTema(){
     const r=await api({a:'tema'});
     if(r && r.ok && r.tema){
       const T=Object.assign(clone(TEMA_PADRAO),r.tema); T.li=r.logo||''; T.fi=r.fundo||'';
-      TEMA_SALVO=clone(T); if(!DRAFT) aplicarTema(T,true);
+      TEMA_SALVO=clone(T);
+      if(!DRAFT){ const igual=lsGet('hub_tema')===JSON.stringify(T); if(!igual){ aplicarTema(T,true); atualizaTemaFrames(); } }
     }
     if(r && r.ok && r.txt && typeof r.txt==='object') definirTextos(r.txt);
   }catch(e){}
